@@ -31,11 +31,13 @@
     ///
     /// - Parameters:
     ///   - url: The file URL from which to read and write the value.
+    ///   - writingOptions: The options with which to write the value
     ///   - decoder: The JSONDecoder to use for decoding the value.
     ///   - encoder: The JSONEncoder to use for encoding the value.
     /// - Returns: A file shared key.
     public static func fileStorage<Value: Codable>(
       _ url: URL,
+      writingOptions: Data.WritingOptions = .atomic,
       decoder: JSONDecoder? = nil,
       encoder: JSONEncoder? = nil
     ) -> Self
@@ -44,6 +46,7 @@
       let encoder = encoder ?? _defaultEncoder
       return fileStorage(
         url,
+        writingOptions: writingOptions,
         decode: { try decoder.decode(Value.self, from: $0) },
         encode: { try encoder.encode($0) }
       )
@@ -53,25 +56,29 @@
     ///
     /// - Parameters:
     ///   - url: The file URL from which to read and write the value.
+    ///   - writingOptions: The options with which to write the value
     ///   - decode: The closure to use for decoding the value.
     ///   - encode: The closure to use for encoding the value.
     /// - Returns: A file shared key.
     public static func fileStorage<Value>(
       _ url: URL,
+      writingOptions: Data.WritingOptions = .atomic,
       decode: @escaping @Sendable (Data) throws -> Value,
       encode: @escaping @Sendable (Value) throws -> Data
     ) -> Self
     where Self == FileStorageKey<Value> {
-      FileStorageKey(url: url, decode: decode, encode: encode)
+      FileStorageKey(url: url, writingOptions: writingOptions, decode: decode, encode: encode)
     }
   }
 
   /// A type defining a file persistence strategy
   ///
   /// Use ``SharedReaderKey/fileStorage(_:decoder:encoder:)`` to create values of this type.
-  public final class FileStorageKey<Value: Sendable>: SharedKey {
+public final class FileStorageKey<Value: Sendable>: SharedKey {
+
     private let storage: FileStorage
     private let url: URL
+    private let writingOptions: Data.WritingOptions
     private let decode: @Sendable (Data) throws -> Value
     private let encode: @Sendable (Value) throws -> Data
     fileprivate let state = LockIsolated(State())
@@ -89,17 +96,19 @@
     }
 
     public var id: FileStorageKeyID {
-      FileStorageKeyID(url: url, storage: storage)
+      FileStorageKeyID(url: url, writingOptions: writingOptions.rawValue, storage: storage)
     }
 
     fileprivate init(
       url: URL,
+      writingOptions: Data.WritingOptions,
       decode: @escaping @Sendable (Data) throws -> Value,
       encode: @escaping @Sendable (Value) throws -> Data
     ) {
       @Dependency(\.defaultFileStorage) var storage
       self.storage = storage
       self.url = url
+      self.writingOptions = writingOptions
       self.decode = decode
       self.encode = encode
     }
@@ -127,7 +136,7 @@
             // NB: Make sure there is a file to create a source for.
             if !storage.fileExists(url) {
               try storage.createDirectory(url.deletingLastPathComponent(), true)
-              try storage.save(Data(), url)
+              try storage.save(Data(), url, writingOptions)
             }
             let externalCancellable = try storage.fileSystemSource(url, [.write, .rename]) {
               [weak self] in
@@ -194,8 +203,8 @@
       }
     }
 
-    private func save(data: Data, url: URL, modificationDates: inout [Date]) throws {
-      try storage.save(data, url)
+    private func save(data: Data, url: URL, writingOptions: Data.WritingOptions, modificationDates: inout [Date]) throws {
+      try storage.save(data, url, writingOptions)
       if let modificationDate = try storage.attributesOfItemAtPath(url.path)[.modificationDate]
         as? Date
       {
@@ -210,7 +219,7 @@
           switch context {
           case .didSet:
             if state.workItem == nil {
-              try save(data: data, url: url, modificationDates: &state.modificationDates)
+              try save(data: data, url: url, writingOptions: writingOptions, modificationDates: &state.modificationDates)
               continuation.resume()
               let workItem = DispatchWorkItem { [weak self] in
                 guard let self else { return }
@@ -227,6 +236,7 @@
                     try self.save(
                       data: data,
                       url: self.url,
+                      writingOptions: self.writingOptions,
                       modificationDates: &state.modificationDates
                     )
                   }
@@ -245,7 +255,7 @@
 
           case .userInitiated:
             state.cancelWorkItem()
-            try storage.save(data, url)
+            try storage.save(data, url, writingOptions)
             continuation.resume()
           }
         }
@@ -263,6 +273,7 @@
 
   public struct FileStorageKeyID: Hashable {
     fileprivate let url: URL
+    fileprivate let writingOptions: Data.WritingOptions.RawValue
     fileprivate let storage: FileStorage
   }
 
@@ -324,7 +335,7 @@
       @Sendable (URL, DispatchSource.FileSystemEvent, @escaping @Sendable () -> Void) throws ->
         SharedSubscription
     let load: @Sendable (URL) throws -> Data
-    @_spi(Internals) public let save: @Sendable (Data, URL) throws -> Void
+    @_spi(Internals) public let save: @Sendable (Data, URL, Data.WritingOptions) throws -> Void
 
     /// File storage that interacts directly with the file system for saving, loading and listening
     /// for file changes.
@@ -368,8 +379,8 @@
         }
         return data
       },
-      save: { data, url in
-        try data.write(to: url, options: .atomic)
+      save: { data, url, writingOptions in
+        try data.write(to: url, options: writingOptions)
       }
     )
 
@@ -407,7 +418,7 @@
           }
           return data
         },
-        save: { data, url in
+        save: { data, url, _ in
           fileSystem.withValue { $0[url] = data }
         }
       )
