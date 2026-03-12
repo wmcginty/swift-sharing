@@ -31,7 +31,7 @@
     ///
     /// - Parameters:
     ///   - url: The file URL from which to read and write the value.
-    ///   - writingOptions: The options with which to write the value
+    ///   - writingOptions: The options with which to write the value.
     ///   - decoder: The JSONDecoder to use for decoding the value.
     ///   - encoder: The JSONEncoder to use for encoding the value.
     /// - Returns: A file shared key.
@@ -56,7 +56,7 @@
     ///
     /// - Parameters:
     ///   - url: The file URL from which to read and write the value.
-    ///   - writingOptions: The options with which to write the value
+    ///   - writingOptions: The options with which to write the value.
     ///   - decode: The closure to use for decoding the value.
     ///   - encode: The closure to use for encoding the value.
     /// - Returns: A file shared key.
@@ -74,8 +74,7 @@
   /// A type defining a file persistence strategy
   ///
   /// Use ``SharedReaderKey/fileStorage(_:decoder:encoder:)`` to create values of this type.
-public final class FileStorageKey<Value: Sendable>: SharedKey {
-
+  public final class FileStorageKey<Value: Sendable>: SharedKey {
     private let storage: FileStorage
     private let url: URL
     private let writingOptions: Data.WritingOptions
@@ -96,7 +95,7 @@ public final class FileStorageKey<Value: Sendable>: SharedKey {
     }
 
     public var id: FileStorageKeyID {
-      FileStorageKeyID(url: url, writingOptions: writingOptions.rawValue, storage: storage)
+      FileStorageKeyID(url: url, storage: storage)
     }
 
     fileprivate init(
@@ -273,7 +272,6 @@ public final class FileStorageKey<Value: Sendable>: SharedKey {
 
   public struct FileStorageKeyID: Hashable {
     fileprivate let url: URL
-    fileprivate let writingOptions: Data.WritingOptions.RawValue
     fileprivate let storage: FileStorage
   }
 
