@@ -475,10 +475,11 @@
         #expect(count == 999)
         #expect(try String(decoding: Data(contentsOf: .fileURL), as: UTF8.self) == "999")
       }
-      
-      @Test func writingOptions() async throws {
-        @Shared(.fileStorage(.fileURL, writingOptions: .completeFileProtection)) var users = [User]()
-        
+
+      @available(macOS 11, *)
+      @Test func fileProtection() async throws {
+        @Shared(.fileStorage(.fileURL, protection: .complete)) var users = [User]()
+
         $users.withLock { $0.append(.blob) }
         let attributes = try FileManager.default.attributesOfItem(atPath: URL.fileURL.path)
         let protection = try #require(attributes[.protectionKey] as? FileProtectionType)

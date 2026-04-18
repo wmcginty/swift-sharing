@@ -31,13 +31,11 @@
     ///
     /// - Parameters:
     ///   - url: The file URL from which to read and write the value.
-    ///   - writingOptions: The options with which to write the value.
     ///   - decoder: The JSONDecoder to use for decoding the value.
     ///   - encoder: The JSONEncoder to use for encoding the value.
     /// - Returns: A file shared key.
     public static func fileStorage<Value: Codable>(
       _ url: URL,
-      writingOptions: Data.WritingOptions = .atomic,
       decoder: JSONDecoder? = nil,
       encoder: JSONEncoder? = nil
     ) -> Self
@@ -46,7 +44,6 @@
       let encoder = encoder ?? _defaultEncoder
       return fileStorage(
         url,
-        writingOptions: writingOptions,
         decode: { try decoder.decode(Value.self, from: $0) },
         encode: { try encoder.encode($0) }
       )
@@ -56,18 +53,79 @@
     ///
     /// - Parameters:
     ///   - url: The file URL from which to read and write the value.
-    ///   - writingOptions: The options with which to write the value.
     ///   - decode: The closure to use for decoding the value.
     ///   - encode: The closure to use for encoding the value.
     /// - Returns: A file shared key.
     public static func fileStorage<Value>(
       _ url: URL,
-      writingOptions: Data.WritingOptions = .atomic,
       decode: @escaping @Sendable (Data) throws -> Value,
       encode: @escaping @Sendable (Value) throws -> Data
     ) -> Self
     where Self == FileStorageKey<Value> {
-      FileStorageKey(url: url, writingOptions: writingOptions, decode: decode, encode: encode)
+      FileStorageKey(url: url, writingOptions: .atomic, decode: decode, encode: encode)
+    }
+
+    /// Creates a shared key that can read and write to a value in the file system, applying a data protection class to the file.
+    ///
+    /// - Parameters:
+    ///   - url: The file URL from which to read and write the value.
+    ///   - protection: The data protection level to apply to the file.
+    ///   - decoder: The JSONDecoder to use for decoding the value.
+    ///   - encoder: The JSONEncoder to use for encoding the value.
+    /// - Returns: A file shared key.
+    @available(macOS 11, *)
+    public static func fileStorage<Value: Codable>(
+      _ url: URL,
+      protection: FileProtectionType,
+      decoder: JSONDecoder? = nil,
+      encoder: JSONEncoder? = nil
+    ) -> Self
+    where Self == FileStorageKey<Value> {
+      let decoder = decoder ?? JSONDecoder()
+      let encoder = encoder ?? _defaultEncoder
+      return fileStorage(
+        url,
+        protection: protection,
+        decode: { try decoder.decode(Value.self, from: $0) },
+        encode: { try encoder.encode($0) }
+      )
+    }
+
+    /// Creates a shared key that can read and write to a value in the file system, applying a data protection class to the file.
+    ///
+    /// - Parameters:
+    ///   - url: The file URL from which to read and write the value.
+    ///   - protection: The data protection level to apply to the file.
+    ///   - decode: The closure to use for decoding the value.
+    ///   - encode: The closure to use for encoding the value.
+    /// - Returns: A file shared key.
+    @available(macOS 11, *)
+    public static func fileStorage<Value>(
+      _ url: URL,
+      protection: FileProtectionType,
+      decode: @escaping @Sendable (Data) throws -> Value,
+      encode: @escaping @Sendable (Value) throws -> Data
+    ) -> Self
+    where Self == FileStorageKey<Value> {
+      FileStorageKey(
+        url: url,
+        writingOptions: [.atomic, Data.WritingOptions(protection)],
+        decode: decode,
+        encode: encode
+      )
+    }
+  }
+
+  @available(macOS 11, *)
+  extension Data.WritingOptions {
+    fileprivate init(_ protection: FileProtectionType) {
+      switch protection {
+      case .complete: self = .completeFileProtection
+      case .completeUnlessOpen: self = .completeFileProtectionUnlessOpen
+      case .completeUntilFirstUserAuthentication: self = .completeFileProtectionUntilFirstUserAuthentication
+      case .none: self = .noFileProtection
+      default: self = []
+      }
     }
   }
 
